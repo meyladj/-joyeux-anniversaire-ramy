@@ -802,8 +802,8 @@ export function buildCandleSystem(
         litCount++;
 
         // Blowing drains candle health proportional to excess airflow above threshold!
-        if (blowStrength > 0.22) {
-          const drainRate = ((blowStrength - 0.16) * 1.48) / c.blowResistance;
+        if (blowStrength > 0.16) {
+          const drainRate = ((blowStrength - 0.12) * 1.55) / c.blowResistance;
           c.health = Math.max(0, c.health - drainRate * dt);
           if (c.health <= 0.03) {
             extinguishCandle(c, tempWind, onCandleOut);

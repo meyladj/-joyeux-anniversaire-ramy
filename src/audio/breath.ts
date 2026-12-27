@@ -153,13 +153,14 @@ export class BreathAudioEngine {
       const combined = rms * 1.45 + breathBandAvg * 0.95;
 
       // Adaptive slow noise floor tracking when quiet
-      if (combined < this.noiseFloor + 0.05) {
+      if (combined < this.noiseFloor + 0.045) {
         this.noiseFloor = this.noiseFloor * 0.985 + combined * 0.015;
       }
 
-      const raw = Math.max(0, (combined - this.noiseFloor - 0.045) * 2.9);
+      // Tuned for both smartphone & laptop microphones so blowing feels responsive from 20-35cm
+      const raw = Math.max(0, (combined - this.noiseFloor - 0.032) * 3.4);
       const clamped = Math.min(1, raw);
-      this.smoothedMicLevel = this.smoothedMicLevel * 0.72 + clamped * 0.28;
+      this.smoothedMicLevel = this.smoothedMicLevel * 0.68 + clamped * 0.32;
       micLevel = this.smoothedMicLevel;
 
       // Populate 16 real frequency bands for the live Industrial breath bar meter

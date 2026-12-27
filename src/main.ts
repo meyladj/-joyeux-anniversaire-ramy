@@ -110,10 +110,9 @@ function bootstrap(): void {
 
   const btnHeroLight = document.getElementById('btn-hero-light') as HTMLButtonElement;
   const btnLightToggle = document.getElementById('btn-light-toggle') as HTMLButtonElement;
-  const heroBlowGroup = document.getElementById('hero-blow-group') as HTMLDivElement;
-  const btnBlow = document.getElementById('btn-blow') as HTMLButtonElement;
   const btnMic = document.getElementById('btn-mic') as HTMLButtonElement;
-  const btnMicText = document.getElementById('btn-mic-text') as HTMLSpanElement;
+  const btnMicTitle = document.getElementById('btn-mic-title') as HTMLSpanElement;
+  const btnMicSub = document.getElementById('btn-mic-sub') as HTMLSpanElement;
   const btnRelight = document.getElementById('btn-relight') as HTMLButtonElement;
   const btnSlice = document.getElementById('btn-slice') as HTMLButtonElement;
   const btnSliceText = document.getElementById('btn-slice-text') as HTMLSpanElement;
@@ -133,8 +132,6 @@ function bootstrap(): void {
 
   // --- State ---
   let lightsOn = true;
-  let manualBlowHeld = false;
-  let manualBlowStrength = 0;
   let sliced = false;
   let hasCelebrated = false;
   let celebrationLightTarget = 0;
@@ -177,25 +174,47 @@ function bootstrap(): void {
     dedicaceProgressFill.style.width = '0%';
   };
 
+  const updateMicButtonUI = (active: boolean, error?: string) => {
+    btnMic.setAttribute('aria-pressed', String(active));
+    if (active) {
+      btnMicTitle.textContent = 'Soufflez sur le micro';
+      btnMicSub.textContent = 'Micro actif · Souffle vers le micro pour éteindre les bougies';
+      micStateLabelEl.textContent = 'Micro actif';
+      breathStatusEl.textContent = 'Soufflez sur le micro';
+    } else if (error) {
+      btnMicTitle.textContent = 'Soufflez sur le micro';
+      btnMicSub.textContent = 'Autorise le micro (ou touche les flammes)';
+      micStateLabelEl.textContent = 'Micro bloqué';
+      breathStatusEl.textContent = error;
+    } else {
+      btnMicTitle.textContent = 'Soufflez sur le micro';
+      btnMicSub.textContent = 'Clique ici pour activer le micro et souffler';
+      micStateLabelEl.textContent = 'Micro';
+      breathStatusEl.textContent = 'Soufflez sur le micro';
+    }
+  };
+
+  const activateMicIfNeeded = async () => {
+    if (breathAudio.isMicActive()) return;
+    const res = await breathAudio.toggleMicrophone();
+    updateMicButtonUI(res.active, res.error);
+  };
+
   const syncLightUI = () => {
     studioRig.setLightsOn(lightsOn);
 
     // Step 1 (lightsOn): Big obvious "ÉTEINDRE LA LUMIÈRE" hero CTA!
-    // Step 2 (!lightsOn): Big thumb-friendly "MAINTENIR POUR SOUFFLER" + "Micro" + compact "Rallumer la lumière" in utility rail!
+    // Step 2 (!lightsOn): Big "SOUFFLEZ SUR LE MICRO" hero prompt + live breath meter!
     btnHeroLight.classList.toggle('hidden', !lightsOn);
-    heroBlowGroup.classList.toggle('hidden', lightsOn);
+    btnMic.classList.toggle('hidden', lightsOn);
     btnLightToggle.classList.toggle('hidden', lightsOn);
     breathPanelEl.classList.toggle('hidden', lightsOn);
 
     if (lightsOn) {
-      manualBlowHeld = false;
-      btnBlow.classList.remove('pressing');
       if (breathAudio.isMicActive()) {
         breathAudio.stopMicrophone();
-        btnMic.setAttribute('aria-pressed', 'false');
-        btnMicText.textContent = 'Micro';
-        micStateLabelEl.textContent = 'Appui / Micro';
       }
+      updateMicButtonUI(false);
     } else {
       lightHintEl.classList.add('hidden');
     }
@@ -215,9 +234,12 @@ function bootstrap(): void {
     celebration.reset();
     candles.relightAll();
     breathAudio.playRelightSpark();
-    breathStatusEl.textContent = 'Prêt à souffler';
+    breathStatusEl.textContent = 'Soufflez sur le micro';
     btnRelight.classList.add('hidden');
     syncLightUI();
+    if (!lightsOn) {
+      void activateMicIfNeeded();
+    }
   };
 
   const usmaModal = initUsmaModal(() => {
@@ -260,75 +282,30 @@ function bootstrap(): void {
     }, 450);
   };
 
-  // --- Light Switch Handlers ---
+  // --- Light Switch Handlers (turning lights off automatically activates microphone!) ---
   const toggleLights = () => {
     breathAudio.unlockAudio();
     breathAudio.playLightSwitchClick();
     lightsOn = !lightsOn;
     syncLightUI();
+    if (!lightsOn) {
+      void activateMicIfNeeded();
+    }
   };
 
   btnHeroLight.addEventListener('click', toggleLights);
   btnLightToggle.addEventListener('click', toggleLights);
 
-  // --- Blow Controls (Touch-safe & Keyboard-safe) ---
-  const startManualBlow = () => {
-    if (lightsOn) {
-      showLightFirstHint();
-      return;
-    }
-    breathAudio.unlockAudio();
-    manualBlowHeld = true;
-    btnBlow.classList.add('pressing');
-  };
-
-  const stopManualBlow = () => {
-    manualBlowHeld = false;
-    btnBlow.classList.remove('pressing');
-  };
-
-  btnBlow.addEventListener('contextmenu', (e) => e.preventDefault());
-  btnBlow.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    startManualBlow();
-  });
-  window.addEventListener('pointerup', stopManualBlow);
-  window.addEventListener('pointercancel', stopManualBlow);
-  btnBlow.addEventListener('pointerleave', () => {
-    if (manualBlowHeld) stopManualBlow();
-  });
-
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !usmaModal.isOpen() && dedicaceOverlay.classList.contains('hidden')) {
-      e.preventDefault();
-      if (!e.repeat) startManualBlow();
-    }
-  });
-  window.addEventListener('keyup', (e) => {
-    if (e.code === 'Space') {
-      stopManualBlow();
-    }
-  });
-
+  // Clicking "Soufflez sur le micro" activates (or retries) the microphone cleanly
   btnMic.addEventListener('click', async () => {
     if (lightsOn) {
       showLightFirstHint();
       return;
     }
-    const res = await breathAudio.toggleMicrophone();
-    btnMic.setAttribute('aria-pressed', String(res.active));
-    if (res.active) {
-      btnMicText.textContent = 'Actif';
-      micStateLabelEl.textContent = 'Micro en direct';
-      breathStatusEl.textContent = 'Souffle dans le micro';
-    } else if (res.error) {
-      btnMicText.textContent = 'Micro';
-      micStateLabelEl.textContent = 'Appui / Micro';
-      breathStatusEl.textContent = res.error;
-    } else {
-      btnMicText.textContent = 'Micro';
-      micStateLabelEl.textContent = 'Appui / Micro';
-      breathStatusEl.textContent = 'Prêt à souffler';
+    breathAudio.unlockAudio();
+    if (!breathAudio.isMicActive()) {
+      const res = await breathAudio.toggleMicrophone();
+      updateMicButtonUI(res.active, res.error);
     }
   });
 
@@ -343,7 +320,7 @@ function bootstrap(): void {
     usmaModal.open();
   });
 
-  // Direct tap/click on any candle flame (only when lights are OFF)
+  // Direct tap/click on any candle flame (silent fallback when lights are OFF)
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let pointerDownPos = { x: 0, y: 0 };
@@ -375,7 +352,7 @@ function bootstrap(): void {
     }
   });
 
-  // Responsive Resize & Orientation Change Handling (Phone Rotate!)
+  // Responsive Resize & Orientation Change Handling
   window.addEventListener('resize', () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -384,7 +361,6 @@ function bootstrap(): void {
     renderer.setSize(w, h);
     composer.setSize(w, h);
     bloomPass.setSize(w, h);
-    // Re-fit hero camera smoothly on phone rotation / resize
     const fitted = getResponsiveHeroCamera(w / h);
     camTargetPos.copy(fitted.pos);
     camTargetLook.copy(fitted.target);
@@ -418,15 +394,9 @@ function bootstrap(): void {
     }
     controls.update();
 
-    if (!lightsOn && manualBlowHeld) {
-      manualBlowStrength = Math.min(1.0, manualBlowStrength + dt * 2.1);
-    } else {
-      manualBlowStrength = Math.max(0.0, manualBlowStrength - dt * 3.4);
-    }
-
     const breath = lightsOn
       ? { level: 0, bands: new Array<number>(16).fill(0) }
-      : breathAudio.sampleBreath(manualBlowStrength);
+      : breathAudio.sampleBreath(0);
 
     camera.getWorldDirection(blowDir);
     blowDir.y = 0.08;
@@ -453,15 +423,13 @@ function bootstrap(): void {
     btnRelight.classList.toggle('hidden', state.lit === state.total);
 
     const breathPct = Math.round(breath.level * 100);
-    breathPanelEl.classList.toggle('blowing', breathPct >= 22);
+    breathPanelEl.classList.toggle('blowing', breathPct >= 18);
 
     if (!lightsOn && !state.allOut) {
-      if (breathPct >= 25) {
+      if (breathPct >= 18) {
         breathStatusEl.textContent = 'Souffle détecté';
       } else if (breathAudio.isMicActive()) {
-        breathStatusEl.textContent = 'Souffle dans le micro';
-      } else {
-        breathStatusEl.textContent = 'Prêt à souffler';
+        breathStatusEl.textContent = 'Soufflez sur le micro';
       }
     }
 
@@ -469,7 +437,7 @@ function bootstrap(): void {
       const v = breath.bands[i];
       const hPx = Math.max(3, Math.round(v * 20));
       barEls[i].style.height = `${hPx}px`;
-      barEls[i].classList.toggle('active', v > 0.24);
+      barEls[i].classList.toggle('active', v > 0.2);
     }
 
     composer.render();
