@@ -9,6 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildStudioEnvironment } from './scene/environment';
 import { buildTiramisuScene } from './scene/tiramisu';
 import { buildGiftBoxes } from './scene/gifts';
+import { buildFloatingBalloons } from './scene/balloons';
 import { buildCandleSystem } from './scene/candles';
 import { createCelebrationSystem } from './scene/celebration';
 import { BreathAudioEngine } from './audio/breath';
@@ -88,6 +89,9 @@ function bootstrap(): void {
 
   const giftBoxes = buildGiftBoxes();
   scene.add(giftBoxes);
+
+  const balloons = buildFloatingBalloons();
+  scene.add(balloons.group);
 
   const candles = buildCandleSystem(tiramisu.cakeTopY, tiramisu.isPointInSlice);
   scene.add(candles.group);
@@ -429,6 +433,7 @@ function bootstrap(): void {
     blowDir.normalize();
 
     tiramisu.update(elapsed, dt);
+    balloons.update(elapsed, dt);
 
     const state = candles.update(elapsed, dt, breath.level, blowDir, (remaining) => {
       breathAudio.playCandlePuff();
